@@ -30,19 +30,17 @@
             if (customSagaEntitySerialization is null)
             {
                 var sagaDataTypes = context.Settings.Get<NServiceBus.Sagas.SagaMetadataCollection>().Select(saga => saga.SagaEntityType);
-                var problems = SagaStateShapeCheck.FindProblems(sagaDataTypes, sagaStateSerializer).ToList();
+                var serializationFailures = SagaStateSerializationCheck.FindFailures(sagaDataTypes, sagaStateSerializer).ToList();
 
                 // Only the serializer options overload can fail startup, so upgrading cannot stop an endpoint that runs today
-                var failStartup = serializerOptions is not null;
-                foreach (var problem in problems.Where(problem => !failStartup || !problem.PreventsSerialization))
-                {
-                    Logger.Warn(problem.Message);
-                }
-
-                var serializationFailures = problems.Where(problem => failStartup && problem.PreventsSerialization).Select(problem => problem.Message).ToList();
-                if (serializationFailures.Count > 0)
+                if (serializationFailures.Count > 0 && serializerOptions is not null)
                 {
                     throw new InvalidOperationException(string.Join(Environment.NewLine, serializationFailures));
+                }
+
+                foreach (var failure in serializationFailures)
+                {
+                    Logger.Warn(failure);
                 }
             }
 

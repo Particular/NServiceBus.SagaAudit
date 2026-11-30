@@ -41,8 +41,8 @@
         /// </para>
         /// <para>
         /// ServicePulse expects the property names in the saga state to match the property names declared on the saga data type, and ServicePulse versions without support for non-object saga state cannot display saga state that is a JSON string, boolean, or null.
-        /// Avoid converters that write saga data as such values and naming policies that rename properties.
-        /// The endpoint logs a warning at startup for saga data types that a custom converter serializes because their shape cannot be verified, or that write <c>Id</c>, <c>Originator</c>, or <c>OriginalMessageId</c> under another name.
+        /// Avoid converters that write saga data as such values and naming policies that rename properties; otherwise ServicePulse shows <c>Id</c>, <c>Originator</c>, and <c>OriginalMessageId</c> as part of the saga state.
+        /// The endpoint does not check the shape or property names of the saga state at startup.
         /// </para>
         /// <para>
         /// When trimming or Native AOT is enabled, set <see cref="JsonSerializerOptions.TypeInfoResolver"/> to provide metadata for every saga data type, for example with a source-generated context that lists them.
