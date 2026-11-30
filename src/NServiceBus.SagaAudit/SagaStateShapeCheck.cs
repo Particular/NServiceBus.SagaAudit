@@ -26,13 +26,9 @@ namespace NServiceBus.SagaAudit
                 {
                     yield return new SagaStateProblem(true, $"The saga state of the saga data type '{sagaDataType.FullName}' cannot be serialized, so processing messages for that saga fails. {resolutionFailure?.Message}");
                 }
-                else if (typeInfo.Kind == JsonTypeInfoKind.Enumerable)
-                {
-                    yield return new SagaStateProblem(false, $"The saga data type '{sagaDataType.FullName}' serializes as a JSON array. ServicePulse only displays saga state that is a JSON object.");
-                }
                 else if (typeInfo.Kind == JsonTypeInfoKind.None)
                 {
-                    yield return new SagaStateProblem(false, $"The saga data type '{sagaDataType.FullName}' is serialized by a custom converter, so the shape of its saga state cannot be verified at startup. ServicePulse only displays saga state that is a JSON object; check that the converter writes one.");
+                    yield return new SagaStateProblem(false, $"The saga data type '{sagaDataType.FullName}' is serialized by a custom converter, so the shape of its saga state cannot be verified at startup. ServicePulse versions without support for non-object saga state cannot display it when the converter writes a JSON string, boolean, or null.");
                 }
                 else if (typeInfo.Kind == JsonTypeInfoKind.Object && FindRenamedStandardProperties(typeInfo) is { Length: > 0 } renamed)
                 {

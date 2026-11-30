@@ -40,12 +40,12 @@ namespace NServiceBus.SagaAudit.Tests
 
             var problem = FindProblemMessages([typeof(PlainSagaData)], options).Single();
 
-            Assert.That(problem, Does.Contain("check that the converter writes one").And.Not.Contain("array"));
+            Assert.That(problem, Does.Contain("JSON string, boolean, or null").And.Not.Contain("array"));
         }
 
         [Test]
-        public void Should_report_saga_data_that_serializes_as_an_array() =>
-            Assert.That(FindProblemMessages([typeof(EnumerableSagaData)], null).Single(), Does.Contain("serializes as a JSON array"));
+        public void Should_accept_saga_data_that_serializes_as_an_array() =>
+            Assert.That(FindProblemMessages([typeof(EnumerableSagaData)], null), Is.Empty);
 
         [Test]
         public void Should_report_saga_data_without_metadata_in_the_serializer_options() =>
