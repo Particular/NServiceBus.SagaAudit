@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup Label="Public dependencies">
-    <PackageReference Include="NServiceBus" Version="10.2.10" />
+    <PackageReference Include="NServiceBus" Version="10.2.11" />
   </ItemGroup>
 
   <ItemGroup Label="Private dependencies">
