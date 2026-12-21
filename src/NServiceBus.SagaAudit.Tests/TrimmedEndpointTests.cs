@@ -5,15 +5,13 @@ namespace NServiceBus.SagaAudit.Tests;
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
 [TestFixture]
-public partial class TrimmedEndpointTests
+public class TrimmedEndpointTests
 {
     [Test]
     [CancelAfter(600_000)]
@@ -34,12 +32,8 @@ public partial class TrimmedEndpointTests
 
             Assert.That(publishResult.ExitCode, Is.Zero, $"Publish failed:{Environment.NewLine}{publishResult.Output}");
 
-            // The AddMessageType and AddHandler calls in the sample are intercepted by source generators. If they
-            // were not intercepted, the RequiresUnreferencedCode fallback would surface as IL2026 trim warnings at
-            // the sample's own call sites. Trim warnings inside NServiceBus.Core itself fail the Core build via
-            // EnableTrimAnalyzer.
-            var sampleTrimWarnings = FindSampleWarnings(publishResult.Output, sampleProject, "IL2026");
-            Assert.That(sampleTrimWarnings, Is.Empty, "IL2026 warnings were emitted for the sample source, including generated code. Interception of AddMessageType/AddHandler may have failed, or generated registrations keep members annotated with RequiresUnreferencedCode.");
+            Assert.That(publishResult.Output, Does.Contain("Optimizing assemblies for size"), "ILLink did not run.");
+            PublishWarnings.AssertNoWarnings(publishResult.Output);
 
             var executable = Path.Combine(publishOutput, OperatingSystem.IsWindows() ? "TrimmedEndpoint.exe" : "TrimmedEndpoint");
             var runResult = await RunProcess(executable, "", cancellationToken).ConfigureAwait(false);
@@ -91,10 +85,13 @@ public partial class TrimmedEndpointTests
 
             Assert.That(publishResult.ExitCode, Is.Zero, $"NativeAOT publish failed:{Environment.NewLine}{publishResult.Output}");
 
+            Assert.That(publishResult.Output, Does.Contain("Generating native code"), "Native compilation did not run.");
+            PublishWarnings.AssertNoSagaAuditWarnings(publishResult.Output);
+
             // The sample source must not rely on dynamic code: any IL2026/IL3050 at the sample's own call sites
             // or in the code generated into it would indicate an intercepted registration fell back to reflection
-            // or keeps members annotated with RequiresUnreferencedCode.
-            var sampleAotWarnings = FindSampleWarnings(publishResult.Output, sampleProject, "IL2026", "IL3050");
+            // or keeps members annotated with RequiresUnreferencedCode. CI builds report the sample under /_/src.
+            var sampleAotWarnings = PublishWarnings.FindConsumerWarnings(publishResult.Output, [Path.GetDirectoryName(sampleProject)!, "/_/src/TrimmedEndpoint"], "IL2026", "IL3050");
             Assert.That(sampleAotWarnings, Is.Empty, "IL2026/IL3050 warnings were emitted for the sample source, including generated code. Interception of AddMessageType/AddHandler/AddSaga may have failed, or generated registrations keep members annotated with RequiresUnreferencedCode.");
 
             var executable = Path.Combine(publishOutput, OperatingSystem.IsWindows() ? "TrimmedEndpoint.exe" : "TrimmedEndpoint");
@@ -119,41 +116,6 @@ public partial class TrimmedEndpointTests
             }
         }
     }
-
-    // Warnings carry the path of the file they are attributed to, for example Program.cs or a generated file under
-    // the project's obj folder. Warnings attributed to files outside the sample project, such as NServiceBus.Core
-    // sources, are ignored.
-    static string[] FindSampleWarnings(string publishOutput, string sampleProject, params string[] warningCodes)
-    {
-        var sampleDirectory = NormalizePath(Path.GetDirectoryName(sampleProject)!);
-
-        return [.. publishOutput.Split(["\r\n", "\r", "\n"], StringSplitOptions.None)
-            .Where(line => warningCodes.Any(code => line.Contains(code, StringComparison.Ordinal)))
-            .Where(line =>
-            {
-                var match = WarningFilePath().Match(line);
-                if (!match.Success)
-                {
-                    return false;
-                }
-
-                var warningPath = NormalizePath(match.Groups["path"].Value);
-                return warningPath.StartsWith(sampleDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            })
-            .Distinct()];
-
-        static string NormalizePath(string path)
-        {
-            path = path.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).TrimEnd('.', ' ');
-
-            return Path.IsPathRooted(path)
-                ? Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar)
-                : path.TrimEnd(Path.DirectorySeparatorChar);
-        }
-    }
-
-    [GeneratedRegex(@"^\s*(?<path>.+?)\(\d+(,\d+)*\): ")]
-    private static partial Regex WarningFilePath();
 
     static string? RuntimeIdentifierForCurrentPlatform()
     {
