@@ -22,6 +22,16 @@ configuration.UseSerialization<SystemJsonSerializer>().Options(new JsonSerialize
 var storageDirectory = Path.Combine(Path.GetTempPath(), "nservicebus-learning-trimmed");
 configuration.UseTransport<LearningTransport>().StorageDirectory(storageDirectory);
 configuration.UsePersistence<LearningPersistence>();
+const string serviceControlQueue = "Particular.ServiceControl";
+var serviceControlQueueDirectory = Path.Combine(storageDirectory, serviceControlQueue);
+if (Directory.Exists(serviceControlQueueDirectory))
+{
+    Directory.Delete(serviceControlQueueDirectory, recursive: true);
+}
+configuration.AuditSagaStateChanges(serviceControlQueue, new JsonSerializerOptions
+{
+    TypeInfoResolver = SagaAuditStateJsonContext.Default
+});
 // The learning saga persister serializes saga data with System.Text.Json; provide source-generated metadata for AOT.
 configuration.GetSettings().Set("LearningSagaPersistence.SerializerOptions", new JsonSerializerOptions
 {
@@ -131,6 +141,15 @@ if (!ReplacesIncomingMessageInstance.Replaced || !MyHandler.ReceivedReplacedInst
     return 6;
 }
 
+// The learning transport stores message bodies in the .bodies directory of the destination queue.
+if (!ContainsSagaAuditMessage(Path.Combine(serviceControlQueueDirectory, ".bodies")))
+{
+    Console.Error.WriteLine($"No saga audit message with the serialized state of {nameof(OrderSaga)} was sent to {serviceControlQueue}.");
+    return 7;
+}
+
+Console.WriteLine("SAGA-AUDIT-SUCCESS");
+
 Console.WriteLine("TRIM-VALIDATION-SUCCESS");
 return 0;
 
@@ -140,6 +159,37 @@ static async Task WaitFor(Func<bool> condition, int iterations = 150)
     {
         await Task.Delay(100);
     }
+}
+
+static bool ContainsSagaAuditMessage(string bodiesDirectory)
+{
+    if (!Directory.Exists(bodiesDirectory))
+    {
+        return false;
+    }
+
+    foreach (var bodyFile in Directory.EnumerateFiles(bodiesDirectory))
+    {
+        var body = File.ReadAllText(bodyFile);
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            continue;
+        }
+
+        using var auditMessage = JsonDocument.Parse(body);
+        var root = auditMessage.RootElement;
+        if (root.TryGetProperty("SagaType", out var sagaType) && sagaType.GetString()?.Contains(nameof(OrderSaga)) == true &&
+            root.TryGetProperty("SagaState", out var sagaState) && sagaState.GetString() is { } state)
+        {
+            using var stateDocument = JsonDocument.Parse(state);
+            if (stateDocument.RootElement.TryGetProperty(nameof(OrderSagaData.OrderId), out var orderId) && orderId.GetString() == "order-1")
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 static bool ContainsStrictModeMessage(Exception exception)
@@ -334,5 +384,10 @@ public partial class TrimmedScenarioJsonContext : JsonSerializerContext
 
 [JsonSerializable(typeof(OrderSagaData))]
 public partial class SagaDataJsonContext : JsonSerializerContext
+{
+}
+
+[JsonSerializable(typeof(OrderSagaData))]
+public partial class SagaAuditStateJsonContext : JsonSerializerContext
 {
 }
