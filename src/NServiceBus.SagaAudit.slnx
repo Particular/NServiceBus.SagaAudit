@@ -8,4 +8,5 @@
   <Project Path="NServiceBus.SagaAudit.SmokeTest/NServiceBus.SagaAudit.SmokeTest.csproj" />
   <Project Path="NServiceBus.SagaAudit.Tests/NServiceBus.SagaAudit.Tests.csproj" />
   <Project Path="NServiceBus.SagaAudit/NServiceBus.SagaAudit.csproj" />
+  <Project Path="TrimmedEndpoint/TrimmedEndpoint.csproj" />
 </Solution>
